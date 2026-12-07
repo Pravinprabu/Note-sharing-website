@@ -59,7 +59,10 @@
   font-weight: 600;
   color: #111827;
   text-decoration: none;
-  padding: 0.3rem 0.65rem;
+  padding: 0.45rem 0.75rem;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
   border-radius: var(--radius-sm);
   background: rgba(255, 255, 255, 0.4);
   transition: all 0.2s;
@@ -118,10 +121,19 @@
 
 .dev-connect-item {
   display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  flex-wrap: wrap;
-  word-break: break-all;
+  align-items: flex-start;
+  gap: 0.5rem;
+  flex-wrap: nowrap;
+}
+
+.dev-connect-icon {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+
+.dev-connect-text {
+  min-width: 0;
+  line-height: 1.5;
 }
 
 .dev-link {
@@ -130,6 +142,12 @@
   text-decoration: underline;
   text-underline-offset: 3px;
   transition: all 0.2s;
+  display: inline-block;
+  padding: 0.15rem 0.2rem;
+}
+
+.dev-email-link {
+  white-space: nowrap;
 }
 
 .dev-link:hover {
@@ -237,7 +255,8 @@
 }
 
 .category-chip {
-  padding: 0.35rem 0.75rem;
+  padding: 0.45rem 0.85rem;
+  min-height: 38px;
   border-radius: 9999px;
   font-size: 0.8rem;
   font-weight: 500;

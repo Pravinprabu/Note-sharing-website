@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Search, Filter, BookOpen, Star, Download, Heart, Eye, UserPlus, UserCheck, Sparkles, GraduationCap } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Search, Filter, BookOpen, Star, Download, Heart, Eye, UserPlus, UserCheck, Sparkles, GraduationCap, AlertCircle, X } from 'lucide-react';
 import { apiFetch, getAuthToken, getStoredUser, API_BASE } from '../utils/api';
 import './Dashboard.css';
 
@@ -8,7 +9,7 @@ const DEPARTMENTS = [
   'Science and Humanities', 
   'Information Technology', 
   'Computer Science and Business Systems',
-  'Computer Science and design', 
+  'Computer Science and Design', 
   'Electronics and Communication', 
   'Electronics and Electrical', 
   'Mechanical', 
@@ -31,6 +32,7 @@ const Dashboard = () => {
   const [savedNoteIds, setSavedNoteIds] = useState(new Set());
   const [ratingModalNote, setRatingModalNote] = useState(null);
   const [ratingInput, setRatingInput] = useState(5);
+  const [authNotice, setAuthNotice] = useState('');
 
   // Handle department changes and synchronize year logic
   const handleDepartmentSelect = (dept) => {
@@ -81,7 +83,7 @@ const Dashboard = () => {
       try {
         let endpoint = '/api/notes';
         if (feedMode === 'following') {
-          endpoint = '/api/notes/feed';
+          endpoint = `/api/notes/feed?sort=${encodeURIComponent(sortBy)}`;
         } else {
           const params = new URLSearchParams();
           if (selectedDept && selectedDept !== 'All') params.append('dept', selectedDept);
@@ -124,7 +126,7 @@ const Dashboard = () => {
   const handleToggleFavorite = async (noteId) => {
     const token = getAuthToken();
     if (!token) {
-      alert('Please log in to save notes to your favorites.');
+      setAuthNotice('Please log in to save notes to your favorites.');
       return;
     }
 
@@ -151,7 +153,7 @@ const Dashboard = () => {
   const handleToggleFollow = async (targetUserId) => {
     const token = getAuthToken();
     if (!token) {
-      alert('Please log in to follow students.');
+      setAuthNotice('Please log in to follow students.');
       return;
     }
 
@@ -199,10 +201,10 @@ const Dashboard = () => {
         setRatingModalNote(null);
       } else {
         const err = await res.json();
-        alert(err.message || 'Failed to submit rating.');
+        setAuthNotice(err.message || 'Failed to submit rating.');
       }
-    } catch (e) {
-      alert('Error submitting rating.');
+    } catch {
+      setAuthNotice('Error submitting rating. Please try again.');
     }
   };
 
@@ -248,6 +250,47 @@ const Dashboard = () => {
         </div>
       </div>
 
+      {/* Inline Notice Banner */}
+      {authNotice && (
+        <div
+          role="alert"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.75rem',
+            flexWrap: 'wrap',
+            padding: '0.85rem 1rem',
+            marginBottom: '1.25rem',
+            borderRadius: 'var(--radius-md)',
+            backgroundColor: '#FFFBEB',
+            border: '1px solid #F59E0B',
+            color: '#92400E',
+            fontSize: '0.9rem'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <AlertCircle size={18} style={{ flexShrink: 0 }} />
+            <span>{authNotice}</span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            {!getAuthToken() && (
+              <Link to="/login" className="btn btn-primary" style={{ padding: '0.35rem 0.85rem', fontSize: '0.82rem' }}>
+                Log In
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={() => setAuthNotice('')}
+              aria-label="Dismiss notice"
+              style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#92400E', width: '32px', height: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+            >
+              <X size={16} />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Feed Toggle (All vs Following) */}
       <div style={{ display: 'flex', gap: '1rem', marginBottom: '1.5rem', flexWrap: 'wrap' }}>
         <button 
@@ -261,7 +304,7 @@ const Dashboard = () => {
           className={`btn ${feedMode === 'following' ? 'btn-primary' : 'btn-outline'}`}
           onClick={() => {
             if (!getAuthToken()) {
-              alert('Please log in to view notes from followed students.');
+              setAuthNotice('Please log in to view notes from followed students.');
               return;
             }
             setFeedMode('following');
@@ -290,7 +333,7 @@ const Dashboard = () => {
                         onClick={() => handleDepartmentSelect(dept)}
                       >
                         {dept === 'Science and Humanities' ? (
-                          <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: '0.4rem', flexWrap: 'wrap' }}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: '0.4rem' }}>
                             <span>Science and Humanities</span>
                             <span 
                               style={{ 
@@ -320,8 +363,9 @@ const Dashboard = () => {
           )}
           
           <div className="filter-section mt-8">
-            <h3 className="filter-title">Sort By</h3>
+            <label htmlFor="sort-notes" className="filter-title">Sort By</label>
             <select 
+              id="sort-notes"
               className="input mb-4" 
               value={sortBy} 
               onChange={e => setSortBy(e.target.value)}
@@ -334,7 +378,7 @@ const Dashboard = () => {
         </aside>
 
         {/* Main Grid */}
-        <main className="notes-grid-container">
+        <section className="notes-grid-container" aria-label="Study Notes">
           {/* Year of Study Filter Bar */}
           {feedMode === 'all' && (
             <div className="glass-card mb-6" style={{ padding: '1rem 1.25rem' }}>
@@ -387,7 +431,7 @@ const Dashboard = () => {
                   ? "You haven't followed any peers with notes yet. Explore all notes and follow contributors!" 
                   : `No notes available for ${selectedDept !== 'All' ? selectedDept : ''} ${selectedYear !== 'All' ? `(${selectedYear})` : ''}.`}
               </p>
-              <a href="/upload" className="btn btn-primary">Share First Note for this Subject</a>
+              <Link to="/upload" className="btn btn-primary">Share First Note for this Subject</Link>
             </div>
           ) : (
             <div className="notes-grid">
@@ -455,7 +499,7 @@ const Dashboard = () => {
                       <button 
                         onClick={() => {
                           if (!getAuthToken()) {
-                            alert('Please log in to rate notes.');
+                            setAuthNotice('Please log in to rate notes.');
                             return;
                           }
                           setRatingModalNote(note);
@@ -513,7 +557,7 @@ const Dashboard = () => {
               })}
             </div>
           )}
-        </main>
+        </section>
       </div>
 
       {/* Rating Modal */}

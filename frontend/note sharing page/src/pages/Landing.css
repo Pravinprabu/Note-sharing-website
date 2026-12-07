@@ -115,18 +115,23 @@
 }
 
 .main-card {
-  width: 320px;
-  top: 10%;
-  left: 10%;
+  width: 310px;
+  top: 4%;
+  left: 4%;
   z-index: 2;
   animation: float 6s ease-in-out infinite;
   border-top: 4px solid var(--primary);
 }
 
+.main-card .rating {
+  white-space: nowrap;
+  font-size: 0.9rem;
+}
+
 .secondary-card {
   width: 280px;
-  bottom: 15%;
-  right: 5%;
+  bottom: 4%;
+  right: 4%;
   z-index: 1;
   animation: float 8s ease-in-out infinite reverse;
 }
@@ -223,7 +228,19 @@
   }
   
   .hero-visual {
-    display: none;
+    height: auto;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.25rem;
+    margin-top: 0.5rem;
+  }
+
+  .hero-visual .glass-card {
+    position: static;
+    width: 100%;
+    padding: 1.5rem;
+    animation: none;
+    text-align: center;
   }
   
   .features {
@@ -237,6 +254,11 @@
 }
 
 @media (max-width: 600px) {
+  .hero-visual {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+
   .hero-actions {
     flex-direction: column;
     width: 100%;

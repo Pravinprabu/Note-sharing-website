@@ -161,6 +161,11 @@ a {
 .gap-2 { gap: 0.5rem; }
 .gap-4 { gap: 1rem; }
 
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
 /* Universal Mobile Safety Overrides (Realme & Android 360px-393px Viewports) */
 @media (max-width: 480px) {
   .container {

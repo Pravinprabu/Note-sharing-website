@@ -8,6 +8,7 @@ import Dashboard from './pages/Dashboard';
 import Profile from './pages/Profile';
 import Upload from './pages/Upload';
 import Leaderboard from './pages/Leaderboard';
+import NotFound from './pages/NotFound';
 import './App.css';
 
 function App() {
@@ -22,6 +23,7 @@ function App() {
           <Route path="profile" element={<Profile />} />
           <Route path="upload" element={<Upload />} />
           <Route path="leaderboard" element={<Leaderboard />} />
+          <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>
     </BrowserRouter>

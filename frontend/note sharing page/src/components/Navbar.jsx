@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { BookOpen, User, LogOut, Upload, Menu, X } from 'lucide-react';
 import { getStoredUser, clearAuthSession } from '../utils/api';
 import './Navbar.css';
@@ -9,58 +9,84 @@ const Navbar = () => {
   const navigate = useNavigate();
   const isAuthPage = location.pathname === '/login' || location.pathname === '/signup';
 
-  const [currentUser, setCurrentUser] = useState(getStoredUser());
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [currentUser, setCurrentUser] = useState(getStoredUser);
+  const [openMenuPath, setOpenMenuPath] = useState(null);
+  const isMobileMenuOpen = openMenuPath === location.pathname;
 
   useEffect(() => {
-    const handleAuthChange = () => {
+    const syncAuth = () => {
       setCurrentUser(getStoredUser());
     };
-    window.addEventListener('authChange', handleAuthChange);
-    setCurrentUser(getStoredUser());
-    return () => window.removeEventListener('authChange', handleAuthChange);
-  }, [location.pathname]);
+    window.addEventListener('authChange', syncAuth);
+    window.addEventListener('storage', syncAuth);
+    return () => {
+      window.removeEventListener('authChange', syncAuth);
+      window.removeEventListener('storage', syncAuth);
+    };
+  }, []);
 
-  // Close mobile menu on route change
-  useEffect(() => {
-    setIsMobileMenuOpen(false);
-  }, [location.pathname]);
+  const toggleMobileMenu = () => {
+    setOpenMenuPath((prev) => (prev === location.pathname ? null : location.pathname));
+  };
+
+  const closeMobileMenu = () => {
+    setOpenMenuPath(null);
+  };
 
   const handleLogout = () => {
     clearAuthSession();
-    setIsMobileMenuOpen(false);
+    closeMobileMenu();
     navigate('/login');
   };
 
   if (isAuthPage) return null;
 
   return (
-    <nav className="navbar">
+    <nav className="navbar" aria-label="Primary Navigation">
       <div className="container nav-container">
-        <Link to="/" className="nav-logo">
+        <Link to="/" className="nav-logo" onClick={closeMobileMenu}>
           <BookOpen className="logo-icon" size={24} />
-          <span>Note Share</span>
+          <span>RMKEC Note Share</span>
         </Link>
 
         {/* Desktop Navigation Links */}
         <div className="nav-links desktop-only">
-          <Link to="/dashboard" className="nav-link">Explore</Link>
-          <Link to="/leaderboard" className="nav-link">Leaderboard</Link>
-          <Link to="/upload" className="btn btn-outline" style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+          <NavLink
+            to="/dashboard"
+            className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+          >
+            Explore
+          </NavLink>
+          <NavLink
+            to="/leaderboard"
+            className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+          >
+            Leaderboard
+          </NavLink>
+          <NavLink
+            to="/upload"
+            className={({ isActive }) => `btn btn-outline nav-upload-btn ${isActive ? 'active' : ''}`}
+          >
             <Upload size={16} /> Upload Notes
-          </Link>
+          </NavLink>
         </div>
 
         {/* Desktop Actions */}
         <div className="nav-actions desktop-only">
           {currentUser ? (
             <>
-              <Link to="/profile" className="profile-btn" title={`Signed in as ${currentUser.name}`}>
+              <NavLink
+                to="/profile"
+                className={({ isActive }) => `profile-btn ${isActive ? 'active' : ''}`}
+                title={`Signed in as ${currentUser.name}`}
+                aria-label={`My Profile (${currentUser.name})`}
+              >
                 <User size={20} />
-              </Link>
-              <button 
-                onClick={handleLogout} 
-                className="btn btn-ghost" 
+              </NavLink>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="btn btn-ghost"
                 title="Log Out"
                 style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#EF4444' }}
               >
@@ -78,15 +104,23 @@ const Navbar = () => {
         {/* Mobile Hamburger Button */}
         <div className="mobile-toggle">
           {currentUser && (
-            <Link to="/profile" className="profile-btn" style={{ marginRight: '0.5rem', width: '2.2rem', height: '2.2rem' }} title="Profile">
+            <NavLink
+              to="/profile"
+              className={({ isActive }) => `profile-btn ${isActive ? 'active' : ''}`}
+              style={{ marginRight: '0.5rem', width: '2.5rem', height: '2.5rem' }}
+              title="Profile"
+              aria-label="My Profile"
+            >
               <User size={18} />
-            </Link>
+            </NavLink>
           )}
-          <button 
-            className="icon-btn mobile-menu-btn" 
-            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            aria-label="Toggle navigation menu"
-            style={{ width: '2.5rem', height: '2.5rem' }}
+          <button
+            type="button"
+            className="icon-btn mobile-menu-btn"
+            onClick={toggleMobileMenu}
+            aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-expanded={isMobileMenuOpen}
+            style={{ width: '2.75rem', height: '2.75rem' }}
           >
             {isMobileMenuOpen ? <X size={22} /> : <Menu size={22} />}
           </button>
@@ -97,35 +131,54 @@ const Navbar = () => {
       {isMobileMenuOpen && (
         <div className="mobile-menu-drawer">
           <div className="container mobile-menu-content">
-            <Link to="/dashboard" className="mobile-nav-link" onClick={() => setIsMobileMenuOpen(false)}>
+            <NavLink
+              to="/dashboard"
+              className={({ isActive }) => `mobile-nav-link ${isActive ? 'active' : ''}`}
+              onClick={closeMobileMenu}
+            >
               Explore Notes
-            </Link>
-            <Link to="/leaderboard" className="mobile-nav-link" onClick={() => setIsMobileMenuOpen(false)}>
+            </NavLink>
+            <NavLink
+              to="/leaderboard"
+              className={({ isActive }) => `mobile-nav-link ${isActive ? 'active' : ''}`}
+              onClick={closeMobileMenu}
+            >
               Leaderboard
-            </Link>
-            <Link to="/upload" className="mobile-nav-link" onClick={() => setIsMobileMenuOpen(false)} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            </NavLink>
+            <NavLink
+              to="/upload"
+              className={({ isActive }) => `mobile-nav-link ${isActive ? 'active' : ''}`}
+              onClick={closeMobileMenu}
+              style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+            >
               <Upload size={18} color="var(--primary)" /> Upload Notes
-            </Link>
+            </NavLink>
 
             <div className="mobile-menu-divider" />
 
             {currentUser ? (
               <div className="mobile-user-section">
-                <Link to="/profile" className="mobile-nav-link" onClick={() => setIsMobileMenuOpen(false)} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <NavLink
+                  to="/profile"
+                  className={({ isActive }) => `mobile-nav-link ${isActive ? 'active' : ''}`}
+                  onClick={closeMobileMenu}
+                  style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+                >
                   <User size={18} /> My Profile ({currentUser.name})
-                </Link>
-                <button 
-                  onClick={handleLogout} 
+                </NavLink>
+                <button
+                  type="button"
+                  onClick={handleLogout}
                   className="btn btn-outline w-full"
-                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', color: '#EF4444', borderColor: '#FEE2E2', marginTop: '0.75rem' }}
+                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', color: '#EF4444', borderColor: '#FEE2E2', marginTop: '0.75rem', minHeight: '44px' }}
                 >
                   <LogOut size={16} /> Log Out
                 </button>
               </div>
             ) : (
               <div className="mobile-auth-actions" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                <Link to="/login" className="btn btn-outline w-full" onClick={() => setIsMobileMenuOpen(false)}>Log in</Link>
-                <Link to="/signup" className="btn btn-primary w-full" onClick={() => setIsMobileMenuOpen(false)}>Sign up</Link>
+                <Link to="/login" className="btn btn-outline w-full" style={{ minHeight: '44px' }} onClick={closeMobileMenu}>Log in</Link>
+                <Link to="/signup" className="btn btn-primary w-full" style={{ minHeight: '44px' }} onClick={closeMobileMenu}>Sign up</Link>
               </div>
             )}
           </div>
