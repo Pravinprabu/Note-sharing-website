@@ -61,9 +61,12 @@ const Footer = () => {
     setLoading(true);
     setFeedbackStatus(null);
 
+    let emailSent = false;
+    let backendSaved = false;
+
     // 1. Send straight to Pravin's email via EmailJS
     try {
-      await fetch('https://api.emailjs.com/api/v1.0/email/send', {
+      const emailRes = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -82,13 +85,14 @@ const Footer = () => {
           }
         })
       });
+      emailSent = emailRes.ok;
     } catch (emailErr) {
       console.warn('EmailJS direct dispatch notice:', emailErr);
     }
 
     // 2. Also save to backend database
     try {
-      await fetch(`${API_BASE}/api/feedback`, {
+      const backendRes = await fetch(`${API_BASE}/api/feedback`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -98,21 +102,32 @@ const Footer = () => {
           message: message.trim()
         })
       });
+      backendSaved = backendRes.ok;
     } catch (backendErr) {
       console.warn('Backend feedback save notice:', backendErr);
     }
 
-    setFeedbackStatus({
-      type: 'success',
-      text: 'Thank you! Your feedback has been sent directly to Pravin\'s inbox.'
-    });
-    setMessage('');
     setLoading(false);
 
-    setTimeout(() => {
-      setShowFeedbackModal(false);
-      setFeedbackStatus(null);
-    }, 2500);
+    if (emailSent || backendSaved) {
+      setFeedbackStatus({
+        type: 'success',
+        text: emailSent
+          ? 'Thank you! Your feedback has been sent directly to Pravin\'s inbox.'
+          : 'Thank you! Your feedback has been saved to our server.'
+      });
+      setMessage('');
+
+      setTimeout(() => {
+        setShowFeedbackModal(false);
+        setFeedbackStatus(null);
+      }, 2500);
+    } else {
+      setFeedbackStatus({
+        type: 'error',
+        text: 'Could not send feedback right now. Please check your connection or email contact.pravinp@gmail.com directly.'
+      });
+    }
   };
 
   return (
@@ -124,7 +139,7 @@ const Footer = () => {
           <div className="footer-col">
             <Link to="/" className="footer-brand">
               <BookOpen size={26} color="#111827" />
-              <span>RMKEC Notes</span>
+              <span>RMKEC Note Share</span>
             </Link>
             <p className="footer-desc">
               A peer-to-peer academic note sharing platform built for students of R.M.K. Engineering College. Share knowledge, download unit notes, and excel together.
@@ -158,10 +173,10 @@ const Footer = () => {
 
             <div className="dev-connect-list">
               <div className="dev-connect-item">
-                <Mail size={15} color="#111827" />
-                <span>
-                  For Queries and contact : mail --{' '}
-                  <a href="mailto:contact.pravinp@gmail.com" className="dev-link">
+                <Mail size={16} color="#111827" className="dev-connect-icon" />
+                <span className="dev-connect-text">
+                  For Queries &amp; contact:{' '}
+                  <a href="mailto:contact.pravinp@gmail.com" className="dev-link dev-email-link">
                     contact.pravinp@gmail.com
                   </a>
                 </span>
@@ -169,8 +184,8 @@ const Footer = () => {
               
               <div className="dev-connect-item">
                 <LinkedinIcon size={16} color="#0A66C2" />
-                <span>
-                  linkedin :{' '}
+                <span className="dev-connect-text">
+                  LinkedIn:{' '}
                   <a 
                     href="https://www.linkedin.com/in/pravin-p-84092832a/" 
                     target="_blank" 
@@ -225,7 +240,19 @@ const Footer = () => {
                 type="button" 
                 onClick={() => setShowFeedbackModal(false)}
                 disabled={loading}
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-secondary)' }}
+                aria-label="Close feedback modal"
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  color: 'var(--text-secondary)',
+                  width: '40px',
+                  height: '40px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderRadius: 'var(--radius-sm)'
+                }}
               >
                 <X size={20} />
               </button>

@@ -24,6 +24,10 @@ const Profile = () => {
         setLoading(true);
         // 1. Fetch current user profile
         const userRes = await apiFetch('/api/users/me');
+        if (userRes.status === 401) {
+          navigate('/login');
+          return;
+        }
         if (userRes.ok) {
           const userData = await userRes.json();
           setProfileData(userData);
@@ -52,6 +56,23 @@ const Profile = () => {
     loadProfileAndNotes();
   }, [navigate]);
 
+  const handleDownloadClick = (noteId) => {
+    let wasMyNote = false;
+    setMyNotes(prev => prev.map(n => {
+      if (n._id === noteId) {
+        wasMyNote = true;
+        return { ...n, downloads: (n.downloads || 0) + 1 };
+      }
+      return n;
+    }));
+    setSavedNotes(prev => prev.map(n => (
+      n._id === noteId ? { ...n, downloads: (n.downloads || 0) + 1 } : n
+    )));
+    if (wasMyNote) {
+      setProfileData(prev => (prev ? { ...prev, total_downloads: (prev.total_downloads || 0) + 1 } : prev));
+    }
+  };
+
   const handleDeleteNote = async (noteId) => {
     if (!window.confirm('Are you sure you want to delete this note permanently?')) {
       return;
@@ -62,18 +83,27 @@ const Profile = () => {
         method: 'DELETE'
       });
       if (response.ok) {
-        setMyNotes(prev => prev.filter(note => note._id !== noteId));
-        if (profileData) {
-          setProfileData(prev => ({
-            ...prev,
-            uploads_count: Math.max(0, (prev.uploads_count || 1) - 1)
-          }));
-        }
+        const remainingNotes = myNotes.filter(note => note._id !== noteId);
+        setMyNotes(remainingNotes);
+        setSavedNotes(prev => prev.filter(note => note._id !== noteId));
+
+        const totalDownloads = remainingNotes.reduce((sum, n) => sum + (n.downloads || 0), 0);
+        const rated = remainingNotes.filter(n => (n.average_rating || 0) > 0);
+        const avgRating = rated.length
+          ? Math.round((rated.reduce((sum, n) => sum + n.average_rating, 0) / rated.length) * 10) / 10
+          : 0.0;
+
+        setProfileData(prev => (prev ? {
+          ...prev,
+          uploads_count: remainingNotes.length,
+          total_downloads: totalDownloads,
+          avg_rating: avgRating
+        } : prev));
       } else {
         const err = await response.json();
         alert(err.message || 'Failed to delete note');
       }
-    } catch (error) {
+    } catch {
       alert('Error connecting to server to delete note.');
     }
   };
@@ -158,14 +188,14 @@ const Profile = () => {
 
       <div className="profile-tabs mt-8 flex justify-center mb-6">
         <div className="tabs">
-          <button 
+          <button
             className={`tab-btn ${activeTab === 'uploads' ? 'active' : ''}`}
             onClick={() => setActiveTab('uploads')}
             style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
           >
             <FileText size={16} /> My Shared Notes ({myNotes.length})
           </button>
-          <button 
+          <button
             className={`tab-btn ${activeTab === 'saved' ? 'active' : ''}`}
             onClick={() => setActiveTab('saved')}
             style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
@@ -188,13 +218,13 @@ const Profile = () => {
                       </div>
                       <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', justifyContent: 'flex-end', maxWidth: '70%' }}>
                         {note.year && (
-                          <span 
-                            className="badge" 
-                            style={{ 
-                              backgroundColor: '#EEF2FF', 
-                              color: '#4338CA', 
+                          <span
+                            className="badge"
+                            style={{
+                              backgroundColor: '#EEF2FF',
+                              color: '#4338CA',
                               fontWeight: 600,
-                              border: '1px solid #C7D2FE' 
+                              border: '1px solid #C7D2FE'
                             }}
                           >
                             {note.year}
@@ -203,13 +233,13 @@ const Profile = () => {
                         <span className="note-badge">{note.department || 'General'}</span>
                       </div>
                     </div>
-                    
+
                     <h3 className="note-title">{note.title || note.filename}</h3>
                     {note.subject && <p className="text-secondary text-sm mb-2">Subject: {note.subject}</p>}
                     <div style={{ fontSize: '0.8rem', color: 'gray', marginBottom: '10px' }}>
                       Uploaded on {new Date(note.upload_date).toLocaleDateString()}
                     </div>
-                    
+
                     <div className="note-stats">
                       <span className="stat">
                         <Star size={16} className="star-icon" fill="#F59E0B" color="#F59E0B" /> {note.average_rating || 0}
@@ -218,32 +248,36 @@ const Profile = () => {
                         <Download size={16} /> {note.downloads || 0}
                       </span>
                     </div>
-                    
+
                     <div className="note-card-footer mt-4" style={{ display: 'flex', gap: '0.5rem' }}>
-                      <a 
-                        href={`${API_BASE}/api/files/${note.file_id}?action=download`} 
+                      <a
+                        href={`${API_BASE}/api/files/${note.file_id}?action=download`}
                         download
-                        className="btn btn-primary" 
-                        style={{ flex: 1, textAlign: 'center', textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem' }}
+                        onClick={() => handleDownloadClick(note._id)}
+                        className="btn btn-primary"
+                        style={{ flex: 1, textAlign: 'center', textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem', minHeight: '42px' }}
                         title="Download file to your device"
                       >
                         <Download size={16} /> Download
                       </a>
-                      <a 
-                        href={`${API_BASE}/api/files/${note.file_id}?action=view`} 
-                        target="_blank" 
-                        rel="noreferrer" 
-                        className="btn btn-outline" 
+                      <a
+                        href={`${API_BASE}/api/files/${note.file_id}?action=view`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="btn btn-outline"
+                        aria-label={`Preview ${note.title || 'note'} in new tab`}
                         title="Preview file in new tab"
-                        style={{ padding: '0.5rem', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                        style={{ padding: '0.5rem', minWidth: '42px', minHeight: '42px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                       >
                         <Eye size={18} />
                       </a>
-                      <button 
-                        onClick={() => handleDeleteNote(note._id)} 
-                        className="btn btn-outline" 
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteNote(note._id)}
+                        className="btn btn-outline"
+                        aria-label={`Delete ${note.title || 'note'}`}
                         title="Delete note"
-                        style={{ color: '#EF4444', borderColor: '#FEE2E2', padding: '0.5rem' }}
+                        style={{ color: '#EF4444', borderColor: '#FEE2E2', padding: '0.5rem', minWidth: '42px', minHeight: '42px' }}
                       >
                         <Trash2 size={18} />
                       </button>
@@ -254,9 +288,9 @@ const Profile = () => {
             ) : (
               <div className="empty-state text-center py-12 glass-card">
                 <BookOpen size={48} className="text-secondary mx-auto mb-4" />
-                <h3 className="mb-2">No notes shared yet</h3>
-                <p className="text-secondary mb-4">Start contributing to the college repository to earn ranks on the leaderboard.</p>
-                <Link to="/upload" className="btn btn-primary">Upload Your First Note</Link>
+                <h3 className="mb-2">No shared notes yet</h3>
+                <p className="text-secondary mb-6">Help your peers out by sharing lecture notes you&apos;ve compiled!</p>
+                <Link to="/upload" className="btn btn-primary">Upload First Note</Link>
               </div>
             )}
           </div>
@@ -274,26 +308,26 @@ const Profile = () => {
                       </div>
                       <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', justifyContent: 'flex-end', maxWidth: '70%' }}>
                         {note.year && (
-                          <span 
-                            className="badge" 
-                            style={{ 
-                              backgroundColor: '#EEF2FF', 
-                              color: '#4338CA', 
+                          <span
+                            className="badge"
+                            style={{
+                              backgroundColor: '#EEF2FF',
+                              color: '#4338CA',
                               fontWeight: 600,
-                              border: '1px solid #C7D2FE' 
+                              border: '1px solid #C7D2FE'
                             }}
                           >
                             {note.year}
                           </span>
                         )}
-                        <span className="note-badge">{note.department || 'Notes'}</span>
+                        <span className="note-badge">{note.department || 'General'}</span>
                       </div>
                     </div>
-                    
+
                     <h3 className="note-title">{note.title || note.filename}</h3>
-                    <p className="note-author">By {note.uploader_name || 'Anonymous'}</p>
+                    <p className="note-author mb-1">By {note.uploader_name}</p>
                     {note.subject && <p className="text-secondary text-sm mb-2">{note.subject}</p>}
-                    
+
                     <div className="note-stats">
                       <span className="stat">
                         <Star size={16} fill="#F59E0B" color="#F59E0B" /> {note.average_rating || 0}
@@ -302,32 +336,36 @@ const Profile = () => {
                         <Download size={16} /> {note.downloads || 0}
                       </span>
                     </div>
-                    
+
                     <div className="note-card-footer mt-4" style={{ display: 'flex', gap: '0.5rem' }}>
-                      <a 
-                        href={`${API_BASE}/api/files/${note.file_id}?action=download`} 
+                      <a
+                        href={`${API_BASE}/api/files/${note.file_id}?action=download`}
                         download
-                        className="btn btn-primary" 
-                        style={{ flex: 1, textAlign: 'center', textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem' }}
+                        onClick={() => handleDownloadClick(note._id)}
+                        className="btn btn-primary"
+                        style={{ flex: 1, textAlign: 'center', textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem', minHeight: '42px' }}
                         title="Download file to your device"
                       >
                         <Download size={16} /> Download
                       </a>
-                      <a 
-                        href={`${API_BASE}/api/files/${note.file_id}?action=view`} 
-                        target="_blank" 
-                        rel="noreferrer" 
-                        className="btn btn-outline" 
+                      <a
+                        href={`${API_BASE}/api/files/${note.file_id}?action=view`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="btn btn-outline"
+                        aria-label={`Preview ${note.title || 'note'} in new tab`}
                         title="Preview file in new tab"
-                        style={{ padding: '0.5rem', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                        style={{ padding: '0.5rem', minWidth: '42px', minHeight: '42px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                       >
                         <Eye size={18} />
                       </a>
-                      <button 
-                        onClick={() => handleRemoveSaved(note._id)} 
-                        className="btn btn-outline" 
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveSaved(note._id)}
+                        className="btn btn-outline"
+                        aria-label={`Remove ${note.title || 'note'} from saved`}
                         title="Remove from saved"
-                        style={{ color: '#EF4444', borderColor: '#FEE2E2', padding: '0.5rem' }}
+                        style={{ color: '#EF4444', borderColor: '#FEE2E2', padding: '0.5rem', minWidth: '42px', minHeight: '42px' }}
                       >
                         <Heart size={18} fill="#EF4444" />
                       </button>
@@ -339,12 +377,19 @@ const Profile = () => {
               <div className="empty-state text-center py-12 glass-card">
                 <Heart size={48} className="text-secondary mx-auto mb-4" />
                 <h3 className="mb-2">No saved notes</h3>
-                <p className="text-secondary mb-4">Click the heart icon on any note in the Explore page to bookmark it here.</p>
-                <Link to="/dashboard" className="btn btn-primary">Browse Explore Feed</Link>
+                <p className="text-secondary mb-6">Bookmark helpful study materials on the Explore page to access them quickly here.</p>
+                <Link to="/dashboard" className="btn btn-primary">Explore Notes</Link>
               </div>
             )}
           </div>
         )}
+      </div>
+
+      {/* Community hint */}
+      <div className="mt-12 text-center">
+        <div className="inline-flex items-center gap-2 text-secondary text-sm">
+          <Users size={16} /> Follow peers on the Explore page to curate your personal study feed!
+        </div>
       </div>
     </div>
   );

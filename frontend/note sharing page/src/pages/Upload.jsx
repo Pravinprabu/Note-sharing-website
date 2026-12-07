@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
-import { UploadCloud, File, Info, CheckCircle2, AlertCircle } from 'lucide-react';
-import { apiFetch, getAuthToken } from '../utils/api';
+import React, { useState, useRef } from 'react';
+import { Link } from 'react-router-dom';
+import { UploadCloud, File, Info, CheckCircle2, AlertCircle, Lock } from 'lucide-react';
+import { API_BASE, clearAuthSession, getAuthToken } from '../utils/api';
 import './Pages.css';
 
 const Upload = () => {
+  const fileInputRef = useRef(null);
   const [file, setFile] = useState(null);
   const [title, setTitle] = useState('');
   const [year, setYear] = useState('');
@@ -13,6 +15,9 @@ const Upload = () => {
   const [isSuccess, setIsSuccess] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+
+  const token = getAuthToken();
 
   const handleYearChange = (selectedYear) => {
     setYear(selectedYear);
@@ -38,15 +43,13 @@ const Upload = () => {
     if (!selectedFile) return;
     const name = selectedFile.name.toLowerCase();
     if (!name.endsWith('.pdf') && !name.endsWith('.zip')) {
-      alert('Only PDF and ZIP files are allowed.');
       setMessage('Only PDF and ZIP files are allowed.');
       setIsSuccess(false);
       return;
     }
 
     if (selectedFile.size > MAX_FILE_SIZE) {
-      alert('File size exceeds 20MB! Please upload files under 20MB, or try compressing multiple documents into a ZIP file.');
-      setMessage('File exceeds 20MB limit. Please compress it or use a ZIP file.');
+      setMessage('File exceeds 20MB limit. Please compress it or try a ZIP file.');
       setIsSuccess(false);
       return;
     }
@@ -79,11 +82,11 @@ const Upload = () => {
     }
   };
 
-  const handleUpload = async (e) => {
+  const handleUpload = (e) => {
     e.preventDefault();
-    const token = getAuthToken();
-    
-    if (!token) {
+    const activeToken = getAuthToken();
+
+    if (!activeToken) {
       setMessage('You must be logged in to upload files.');
       setIsSuccess(false);
       return;
@@ -101,7 +104,14 @@ const Upload = () => {
       return;
     }
 
+    if (!dept) {
+      setMessage('Please select the Department.');
+      setIsSuccess(false);
+      return;
+    }
+
     setIsSubmitting(true);
+    setUploadProgress(0);
     setMessage('');
 
     const formData = new FormData();
@@ -110,14 +120,26 @@ const Upload = () => {
     formData.append('year', year);
     formData.append('dept', dept);
     formData.append('subject', subject);
-    
-    try {
-      const response = await apiFetch('/api/upload', {
-        method: 'POST',
-        body: formData
-      });
-      const data = await response.json();
-      if (response.ok) {
+
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${API_BASE}/api/upload`);
+    xhr.setRequestHeader('Authorization', `Bearer ${activeToken}`);
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) {
+        setUploadProgress(Math.round((event.loaded / event.total) * 100));
+      }
+    };
+
+    xhr.onload = () => {
+      let data = {};
+      try {
+        data = JSON.parse(xhr.responseText || '{}');
+      } catch {
+        data = {};
+      }
+
+      if (xhr.status >= 200 && xhr.status < 300) {
         setMessage('Notes uploaded and shared successfully!');
         setIsSuccess(true);
         setFile(null);
@@ -125,24 +147,67 @@ const Upload = () => {
         setYear('');
         setDept('');
         setSubject('');
+        if (fileInputRef.current) {
+          fileInputRef.current.value = '';
+        }
       } else {
+        if (xhr.status === 401) {
+          clearAuthSession();
+        }
         setMessage(data.message || 'Upload failed.');
         setIsSuccess(false);
       }
-    } catch (error) {
+      setIsSubmitting(false);
+      setUploadProgress(0);
+    };
+
+    xhr.onerror = () => {
       setMessage('Error connecting to server. Please try again.');
       setIsSuccess(false);
-    } finally {
       setIsSubmitting(false);
-    }
+      setUploadProgress(0);
+    };
+
+    xhr.send(formData);
   };
+
+  if (!token) {
+    return (
+      <div className="container py-12 page-fade-in flex justify-center">
+        <div className="upload-container glass-card text-center" style={{ maxWidth: '540px' }}>
+          <div
+            style={{
+              width: '64px',
+              height: '64px',
+              borderRadius: '50%',
+              backgroundColor: 'var(--primary-light)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              margin: '0 auto 1.25rem'
+            }}
+          >
+            <Lock size={28} color="var(--primary)" />
+          </div>
+          <h1 className="mb-2">Log In to Upload Notes</h1>
+          <p className="text-secondary mb-6">
+            Only authenticated RMKEC students can upload notes. Sign in with your college email to share materials with peers.
+          </p>
+          <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+            <Link to="/login" className="btn btn-primary btn-lg">Log In</Link>
+            <Link to="/signup" className="btn btn-outline btn-lg">Create Account</Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="container py-12 page-fade-in flex justify-center">
       <div className="upload-container glass-card">
         <h1 className="mb-2">Upload Lecture Notes</h1>
         <p className="text-secondary mb-8">Share your study materials segregated by year and department.</p>
-        
+
         {message && (
           <div style={{
             display: 'flex',
@@ -161,21 +226,23 @@ const Upload = () => {
 
         <form onSubmit={handleUpload}>
           {/* Dropzone */}
-          <div 
-            className="upload-dropzone mb-8 text-center" 
+          <div
+            className="upload-dropzone mb-8 text-center"
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
-            style={{ 
-              border: isDragging ? '2px dashed var(--primary)' : '2px dashed #CBD5E1', 
+            style={{
+              border: isDragging ? '2px dashed var(--primary)' : '2px dashed #CBD5E1',
               backgroundColor: isDragging ? 'var(--primary-light)' : '#F8FAFC'
             }}
           >
-            <input 
-              type="file" 
-              accept=".pdf,.zip" 
-              onChange={handleFileChange} 
-              style={{position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer'}} 
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".pdf,.zip"
+              aria-label="Choose PDF or ZIP file to upload"
+              onChange={handleFileChange}
+              style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer' }}
             />
             {file ? (
               <>
@@ -192,104 +259,116 @@ const Upload = () => {
               </>
             )}
           </div>
-          
+
           {/* Note Title */}
           <div className="input-group">
             <label htmlFor="title">Note Title</label>
-            <input 
-              type="text" 
-              id="title" 
-              className="input" 
-              placeholder="e.g. Complete Unit 1 to 5 Graph Theory Notes" 
-              required 
-              value={title} 
-              onChange={e => setTitle(e.target.value)} 
+            <input
+              type="text"
+              id="title"
+              className="input"
+              placeholder="e.g. Complete Unit 1 to 5 Graph Theory Notes"
+              required
+              value={title}
+              onChange={e => setTitle(e.target.value)}
             />
           </div>
-          
+
           {/* Year & Department Grid */}
           <div className="grid-2 gap-4 mb-4">
             <div className="input-group">
               <label htmlFor="year">Year of Study</label>
-              <select 
-                id="year" 
-                className="input" 
-                required 
-                value={year} 
+              <select
+                id="year"
+                className="input"
+                required
+                value={year}
                 onChange={e => handleYearChange(e.target.value)}
               >
-                 <option value="" disabled>Select Year</option>
-                 <option value="1st Year">1st Year (Common Foundation)</option>
-                 <option value="2nd Year">2nd Year</option>
-                 <option value="3rd Year">3rd Year</option>
-                 <option value="4th Year">4th Year</option>
+                <option value="" disabled>Select Year</option>
+                <option value="1st Year">1st Year (Common Foundation)</option>
+                <option value="2nd Year">2nd Year</option>
+                <option value="3rd Year">3rd Year</option>
+                <option value="4th Year">4th Year</option>
               </select>
             </div>
 
             <div className="input-group">
               <label htmlFor="dept">Department</label>
-              <select 
-                id="dept" 
-                className="input" 
-                required 
-                value={dept} 
+              <select
+                id="dept"
+                className="input"
+                required
+                value={dept}
                 onChange={e => handleDeptChange(e.target.value)}
                 disabled={year === '1st Year'}
               >
-                 <option value="" disabled>Select department</option>
-                 {year === '1st Year' ? (
-                   <option value="Science and Humanities">Science and Humanities</option>
-                 ) : (
-                   <>
-                     <option value="Information Technology">Information Technology</option>
-                      <option value="Computer Science and Business Systems">Computer Science and Business Systems</option>
-                     <option value="Computer Science and design">Computer Science and design</option>
-                     <option value="Electronics and Communication">Electronics and Communication</option>
-                     <option value="Electronics and Electrical">Electronics and Electrical</option>
-                     <option value="Mechanical">Mechanical</option>
-                     <option value="Civil">Civil</option>
-                     <option value="Science and Humanities">Science and Humanities</option>
-                     <option value="ECE(ACT)">ECE(ACT)</option>
-                     <option value="ECE(VLSI)">ECE(VLSI)</option>
-                   </>
-                 )}
+                <option value="" disabled>Select department</option>
+                {year === '1st Year' ? (
+                  <option value="Science and Humanities">Science and Humanities</option>
+                ) : (
+                  <>
+                    <option value="Information Technology">Information Technology</option>
+                    <option value="Computer Science and Business Systems">Computer Science and Business Systems</option>
+                    <option value="Computer Science and Design">Computer Science and Design</option>
+                    <option value="Electronics and Communication">Electronics and Communication</option>
+                    <option value="Electronics and Electrical">Electronics and Electrical</option>
+                    <option value="Mechanical">Mechanical</option>
+                    <option value="Civil">Civil</option>
+                    <option value="Science and Humanities">Science and Humanities</option>
+                    <option value="ECE(ACT)">ECE(ACT)</option>
+                    <option value="ECE(VLSI)">ECE(VLSI)</option>
+                  </>
+                )}
               </select>
             </div>
           </div>
 
           {year === '1st Year' && (
             <p className="text-secondary text-sm mb-4" style={{ color: '#2563EB' }}>
-              💡 All 1st-year courses across branches belong to Science and Humanities.
+              All 1st-year courses across branches belong to Science and Humanities.
             </p>
           )}
 
           {/* Subject Code / Name */}
           <div className="input-group">
-            <label htmlFor="subject">Subject Code & Name</label>
-            <input 
-              type="text" 
-              id="subject" 
-              className="input" 
-              placeholder="e.g. IT8302 / Data Structures or PH3151 / Engineering Physics" 
-              required 
-              value={subject} 
-              onChange={e => setSubject(e.target.value)} 
+            <label htmlFor="subject">Subject Code &amp; Name</label>
+            <input
+              type="text"
+              id="subject"
+              className="input"
+              placeholder="e.g. IT8302 / Data Structures or PH3151 / Engineering Physics"
+              required
+              value={subject}
+              onChange={e => setSubject(e.target.value)}
             />
           </div>
-          
+
           <div className="info-box bg-surface mb-6 p-4 rounded flex gap-4 items-center" style={{ backgroundColor: '#EDF2F7', borderRadius: 'var(--radius-md)', padding: '1rem' }}>
-            <Info size={24} color="#3182CE" />
+            <Info size={24} color="#3182CE" style={{ flexShrink: 0 }} />
             <p className="text-sm text-secondary" style={{ margin: 0 }}>
-              Only authenticated students can upload. Notes are public and downloadable by fellow college peers.
+              Notes are public and downloadable by fellow college peers once uploaded.
             </p>
           </div>
-          
-          <button 
-            type="submit" 
-            disabled={isSubmitting} 
+
+          {isSubmitting && (
+            <div style={{ marginBottom: '1rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.82rem', marginBottom: '0.35rem', color: 'var(--text-secondary)' }}>
+                <span>Uploading file...</span>
+                <span>{uploadProgress}%</span>
+              </div>
+              <div style={{ width: '100%', height: '8px', backgroundColor: '#E5E7EB', borderRadius: '9999px', overflow: 'hidden' }}>
+                <div style={{ width: `${uploadProgress}%`, height: '100%', backgroundColor: 'var(--primary)', transition: 'width 0.15s ease' }} />
+              </div>
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={isSubmitting}
             className="btn btn-primary btn-lg w-full"
           >
-            {isSubmitting ? 'Uploading...' : 'Share Notes'}
+            {isSubmitting ? `Uploading (${uploadProgress}%)...` : 'Share Notes'}
           </button>
         </form>
       </div>

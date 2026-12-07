@@ -9,7 +9,7 @@ const Layout = () => {
     <div className="layout-wrapper" style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', position: 'relative' }}>
       <FloatingBackground />
       <Navbar />
-      <main style={{ flex: 1, position: 'relative', zIndex: 1 }}>
+      <main style={{ flex: 1, position: 'relative', zIndex: 1, width: '100%', minWidth: 0 }}>
         <Outlet />
       </main>
       <Footer />

@@ -1,4 +1,5 @@
 import os
+import re
 import random
 import requests
 from flask import Flask, jsonify, request, send_file, abort
@@ -74,17 +75,20 @@ def home():
 def signup():
     data = request.json or {}
     name = data.get("name", "").strip()
-    email = data.get("email", "").strip()
+    email = data.get("email", "").strip().lower()
     password = data.get("password", "")
     department = data.get("department", "").strip()
 
-    if not name or not email or not password:
+    if not name or not email or not password or not department:
         return jsonify({"message": "Missing required fields"}), 400
 
-    if not email.endswith("@rmkec.ac.in"):
-        return jsonify({"message": "Please register using your college email (@rmkec.ac.in)"}), 400
+    if not re.match(r"^[a-z0-9._%+-]+@rmkec\.ac\.in$", email):
+        return jsonify({"message": "Please register using a valid college email (@rmkec.ac.in)"}), 400
 
-    if users_collection.find_one({"email": email}):
+    if len(password) < 6:
+        return jsonify({"message": "Password must be at least 6 characters long"}), 400
+
+    if users_collection.find_one({"email": {"$regex": f"^{re.escape(email)}$", "$options": "i"}}):
         return jsonify({"message": "User already exists with this email"}), 400
 
     hashed_password = bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt())
@@ -108,10 +112,13 @@ def signup():
 @app.route("/auth/login", methods=["POST"])
 def login():
     data = request.json or {}
-    email = data.get("email", "").strip()
+    email = data.get("email", "").strip().lower()
     password = data.get("password", "")
 
-    user = users_collection.find_one({"email": email})
+    if not email or not password:
+        return jsonify({"message": "Email and password are required"}), 400
+
+    user = users_collection.find_one({"email": {"$regex": f"^{re.escape(email)}$", "$options": "i"}})
     if not user:
         return jsonify({"message": "Invalid credentials"}), 401
 
@@ -146,7 +153,7 @@ def forgot_password():
     if not email:
         return jsonify({"message": "Please provide your college email address."}), 400
 
-    user = users_collection.find_one({"email": {"$regex": f"^{email}$", "$options": "i"}})
+    user = users_collection.find_one({"email": {"$regex": f"^{re.escape(email)}$", "$options": "i"}})
     if not user:
         return jsonify({"message": "No registered account found with this email."}), 404
 
@@ -229,7 +236,7 @@ def reset_password():
         return jsonify({"message": "New password must be at least 6 characters long."}), 400
 
     # Look up OTP record
-    record = password_resets_collection.find_one({"email": {"$regex": f"^{email}$", "$options": "i"}})
+    record = password_resets_collection.find_one({"email": {"$regex": f"^{re.escape(email)}$", "$options": "i"}})
     if not record:
         return jsonify({"message": "No active reset request found for this email. Please request a new OTP."}), 400
 
@@ -243,7 +250,7 @@ def reset_password():
     # Hash new password and update user
     hashed_password = bcrypt.hashpw(new_password.encode('utf-8'), bcrypt.gensalt())
     users_collection.update_one(
-        {"email": {"$regex": f"^{email}$", "$options": "i"}},
+        {"email": {"$regex": f"^{re.escape(email)}$", "$options": "i"}},
         {"$set": {"password": hashed_password}}
     )
 
@@ -370,7 +377,7 @@ def upload_file():
         return jsonify({"message": "No file attached"}), 400
     
     file = request.files['file']
-    title = request.form.get("title", "Untitled Document").strip()
+    title = request.form.get("title", "").strip()
     department = request.form.get("dept", request.form.get("department", "")).strip()
     subject = request.form.get("subject", "").strip()
     year = request.form.get("year", request.form.get("year_of_study", "")).strip()
@@ -379,6 +386,9 @@ def upload_file():
     if year == "1st Year" or department.lower() == "science and humanities":
         department = "Science and Humanities"
         year = "1st Year"
+
+    if not title or not year or not department or not subject:
+        return jsonify({"message": "Title, year of study, department, and subject are all required."}), 400
 
     if file.filename == '':
         return jsonify({"message": "No selected file"}), 400
@@ -432,7 +442,7 @@ def get_file(file_id):
             notes_collection.update_one({"file_id": file_id}, {"$inc": {"downloads": 1}})
 
         response = send_file(
-            io.BytesIO(grid_out.read()),
+            grid_out,
             mimetype=grid_out.content_type or 'application/octet-stream',
             as_attachment=as_attachment,
             download_name=grid_out.filename
@@ -487,18 +497,19 @@ def get_notes():
 
     query = {}
     if dept and dept.lower() != "all":
-        query["department"] = {"$regex": f"^{dept}$", "$options": "i"}
+        query["department"] = {"$regex": f"^{re.escape(dept)}$", "$options": "i"}
 
     if year and year.lower() != "all":
-        query["year"] = {"$regex": f"^{year}$", "$options": "i"}
+        query["year"] = {"$regex": f"^{re.escape(year)}$", "$options": "i"}
 
     if search:
+        safe_search = re.escape(search)
         query["$or"] = [
-            {"title": {"$regex": search, "$options": "i"}},
-            {"subject": {"$regex": search, "$options": "i"}},
-            {"uploader_name": {"$regex": search, "$options": "i"}},
-            {"department": {"$regex": search, "$options": "i"}},
-            {"year": {"$regex": search, "$options": "i"}}
+            {"title": {"$regex": safe_search, "$options": "i"}},
+            {"subject": {"$regex": safe_search, "$options": "i"}},
+            {"uploader_name": {"$regex": safe_search, "$options": "i"}},
+            {"department": {"$regex": safe_search, "$options": "i"}},
+            {"year": {"$regex": safe_search, "$options": "i"}}
         ]
 
     if uploader_id:
@@ -531,7 +542,16 @@ def get_feed_notes():
     if not following_ids:
         return jsonify([]), 200
 
-    notes = list(notes_collection.find({"uploader_id": {"$in": following_ids}}).sort("upload_date", -1))
+    sort_by = request.args.get("sort", "recent").strip()
+    cursor = notes_collection.find({"uploader_id": {"$in": following_ids}})
+    if sort_by == "popular":
+        cursor = cursor.sort("downloads", -1)
+    elif sort_by == "rated":
+        cursor = cursor.sort("average_rating", -1)
+    else:
+        cursor = cursor.sort("upload_date", -1)
+
+    notes = list(cursor)
     return jsonify([serialize_note(note) for note in notes]), 200
 
 @app.route("/api/notes/saved", methods=["GET"])
@@ -650,15 +670,14 @@ def get_leaderboard():
             uploader_stats[uid]["uploads"] += 1
             uploader_stats[uid]["downloads"] += note.get("downloads", 0)
 
-        # Lookup departments from user records if blank
+        # Prefer the student's actual profile department over first-uploaded note department
         for uid, stat in uploader_stats.items():
-            if not stat["dept"] or stat["dept"] == "General":
-                try:
-                    u = users_collection.find_one({"_id": ObjectId(uid)})
-                    if u and u.get("department"):
-                        stat["dept"] = u["department"]
-                except Exception:
-                    pass
+            try:
+                u = users_collection.find_one({"_id": ObjectId(uid)})
+                if u and u.get("department"):
+                    stat["dept"] = u["department"]
+            except Exception:
+                pass
             # Score formula: 15 points per upload + 2 points per download
             stat["score"] = (stat["uploads"] * 15) + (stat["downloads"] * 2)
 
@@ -669,6 +688,7 @@ def get_leaderboard():
         top_notes = [
             {
                 "id": str(n["_id"]),
+                "file_id": n.get("file_id", ""),
                 "title": n.get("title", "Untitled"),
                 "subject": n.get("subject", n.get("department", "General")),
                 "author": n.get("uploader_name", "Anonymous"),

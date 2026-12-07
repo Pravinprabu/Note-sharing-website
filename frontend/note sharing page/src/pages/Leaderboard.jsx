@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Award, Star, Download, TrendingUp, BookOpen } from 'lucide-react';
+import { Award, Star, Download, TrendingUp, Eye } from 'lucide-react';
 import { apiFetch, API_BASE } from '../utils/api';
 import './Pages.css';
 
@@ -28,6 +28,12 @@ const Leaderboard = () => {
     fetchLeaderboard();
   }, []);
 
+  const handleNoteDownload = (noteId) => {
+    setTopNotes(prev => prev.map(n => (
+      n.id === noteId ? { ...n, downloads: (n.downloads || 0) + 1 } : n
+    )));
+  };
+
   return (
     <div className="container py-12 page-fade-in">
       <div className="text-center mb-12">
@@ -42,13 +48,13 @@ const Leaderboard = () => {
 
       <div className="tabs-container flex justify-center mb-8">
         <div className="tabs">
-          <button 
+          <button
             className={`tab-btn ${activeTab === 'students' ? 'active' : ''}`}
             onClick={() => setActiveTab('students')}
           >
             Top Contributors
           </button>
-          <button 
+          <button
             className={`tab-btn ${activeTab === 'notes' ? 'active' : ''}`}
             onClick={() => setActiveTab('notes')}
           >
@@ -84,7 +90,7 @@ const Leaderboard = () => {
                   </tr>
                 ) : topStudents.map((student, index) => (
                   <tr key={student.id || index} style={{ borderBottom: '1px solid var(--border-color)' }}>
-                    <td className="py-4 px-6 font-bold" style={{ color: index < 3 ? 'var(--primary)' : 'var(--text-primary)' }}>
+                    <td className="py-4 px-6 font-bold" style={{ color: index < 3 ? '#B45309' : 'var(--text-primary)' }}>
                       #{index + 1}
                       {index === 0 && <Award size={16} color="#F59E0B" style={{ display: 'inline', marginLeft: '0.5rem' }} />}
                     </td>
@@ -92,7 +98,7 @@ const Leaderboard = () => {
                     <td className="py-4 px-6 text-secondary">{student.dept || 'General'}</td>
                     <td className="py-4 px-6 text-center">{student.uploads}</td>
                     <td className="py-4 px-6 text-center">{student.downloads || 0}</td>
-                    <td className="py-4 px-6 text-center font-bold" style={{ color: 'var(--primary)' }}>{student.score}</td>
+                    <td className="py-4 px-6 text-center font-bold" style={{ color: '#B45309' }}>{student.score}</td>
                   </tr>
                 ))}
               </tbody>
@@ -100,7 +106,7 @@ const Leaderboard = () => {
           </div>
         ) : (
           <div className="table-card glass-card" style={{ overflowX: 'auto' }}>
-            <table className="w-full text-left" style={{ borderCollapse: 'collapse', minWidth: '600px' }}>
+            <table className="w-full text-left" style={{ borderCollapse: 'collapse', minWidth: '640px' }}>
               <thead>
                 <tr style={{ borderBottom: '2px solid var(--border-color)', color: 'var(--text-secondary)' }}>
                   <th className="py-4 px-6">Rank</th>
@@ -108,16 +114,17 @@ const Leaderboard = () => {
                   <th className="py-4 px-6">Author</th>
                   <th className="py-4 px-6 text-center">Rating</th>
                   <th className="py-4 px-6 text-center">Downloads</th>
+                  <th className="py-4 px-6 text-center">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {topNotes.length === 0 ? (
                   <tr>
-                    <td colSpan="5" className="py-8 text-center text-secondary">No notes available yet.</td>
+                    <td colSpan="6" className="py-8 text-center text-secondary">No notes available yet.</td>
                   </tr>
                 ) : topNotes.map((note, index) => (
                   <tr key={note.id || index} style={{ borderBottom: '1px solid var(--border-color)' }}>
-                    <td className="py-4 px-6 font-bold" style={{ color: index < 3 ? 'var(--primary)' : 'var(--text-primary)' }}>
+                    <td className="py-4 px-6 font-bold" style={{ color: index < 3 ? '#B45309' : 'var(--text-primary)' }}>
                       #{index + 1}
                     </td>
                     <td className="py-4 px-6">
@@ -134,6 +141,35 @@ const Leaderboard = () => {
                       <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.25rem' }}>
                         <Download size={16} color="var(--text-secondary)" /> {note.downloads}
                       </span>
+                    </td>
+                    <td className="py-4 px-6 text-center">
+                      {note.file_id ? (
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+                          <a
+                            href={`${API_BASE}/api/files/${note.file_id}?action=download`}
+                            download
+                            onClick={() => handleNoteDownload(note.id)}
+                            className="btn btn-primary"
+                            style={{ padding: '0.35rem 0.65rem', minHeight: '36px', gap: '0.3rem', fontSize: '0.8rem' }}
+                            title="Download note"
+                          >
+                            <Download size={14} /> Download
+                          </a>
+                          <a
+                            href={`${API_BASE}/api/files/${note.file_id}?action=view`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="btn btn-outline"
+                            style={{ padding: '0.35rem', minWidth: '36px', minHeight: '36px' }}
+                            aria-label={`Preview ${note.title}`}
+                            title="Preview in new tab"
+                          >
+                            <Eye size={15} />
+                          </a>
+                        </div>
+                      ) : (
+                        '—'
+                      )}
                     </td>
                   </tr>
                 ))}
