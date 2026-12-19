@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { User, BookOpen, Star, Download, Trash2, Heart, Users, FileText, Eye } from 'lucide-react';
 import { apiFetch, getAuthToken, API_BASE } from '../utils/api';
+import RegulationNotice from '../components/RegulationNotice';
 import './Pages.css';
 
 const Profile = () => {
@@ -205,6 +206,8 @@ const Profile = () => {
         </div>
       </div>
 
+      <RegulationNotice />
+
       <div className="profile-content">
         {activeTab === 'uploads' && (
           <div>
@@ -216,7 +219,33 @@ const Profile = () => {
                       <div className="note-icon-wrapper">
                         <BookOpen size={24} color="var(--primary)" />
                       </div>
-                      <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', justifyContent: 'flex-end', maxWidth: '70%' }}>
+                      <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', justifyContent: 'flex-end', maxWidth: '75%' }}>
+                        {note.regulation && (
+                          <span
+                            className="badge"
+                            style={{
+                              backgroundColor: '#FEF3C7',
+                              color: '#92400E',
+                              fontWeight: 700,
+                              border: '1px solid #F59E0B'
+                            }}
+                          >
+                            {note.regulation} Reg
+                          </span>
+                        )}
+                        {note.semester && (
+                          <span
+                            className="badge"
+                            style={{
+                              backgroundColor: '#ECFDF5',
+                              color: '#065F46',
+                              fontWeight: 600,
+                              border: '1px solid #A7F3D0'
+                            }}
+                          >
+                            {note.semester}
+                          </span>
+                        )}
                         {note.year && (
                           <span
                             className="badge"
@@ -306,7 +335,33 @@ const Profile = () => {
                       <div className="note-icon-wrapper">
                         <BookOpen size={24} color="var(--primary)" />
                       </div>
-                      <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', justifyContent: 'flex-end', maxWidth: '70%' }}>
+                      <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', justifyContent: 'flex-end', maxWidth: '75%' }}>
+                        {note.regulation && (
+                          <span
+                            className="badge"
+                            style={{
+                              backgroundColor: '#FEF3C7',
+                              color: '#92400E',
+                              fontWeight: 700,
+                              border: '1px solid #F59E0B'
+                            }}
+                          >
+                            {note.regulation} Reg
+                          </span>
+                        )}
+                        {note.semester && (
+                          <span
+                            className="badge"
+                            style={{
+                              backgroundColor: '#ECFDF5',
+                              color: '#065F46',
+                              fontWeight: 600,
+                              border: '1px solid #A7F3D0'
+                            }}
+                          >
+                            {note.semester}
+                          </span>
+                        )}
                         {note.year && (
                           <span
                             className="badge"

@@ -126,6 +126,82 @@
 
 .mt-8 { margin-top: 1.5rem; }
 
+/* Year / Semester / Regulation Dropdown Bar */
+.filter-dropdown-bar {
+  padding: 1rem 1.25rem;
+}
+
+.filter-dropdown-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+}
+
+.filter-dropdown-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: var(--text-primary);
+}
+
+.filter-dropdown-controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(145px, 1fr));
+  gap: 0.75rem;
+  flex: 1;
+  max-width: 580px;
+}
+
+.filter-dropdown-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.filter-dropdown-group label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.filter-dropdown-group .input {
+  min-height: 40px;
+  cursor: pointer;
+}
+
+@media (max-width: 768px) {
+  .filter-dropdown-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .filter-dropdown-controls {
+    max-width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .filter-dropdown-controls .filter-dropdown-group:last-child {
+    grid-column: span 2;
+  }
+}
+
+@media (max-width: 420px) {
+  .filter-dropdown-controls {
+    grid-template-columns: 1fr;
+  }
+
+  .filter-dropdown-controls .filter-dropdown-group:last-child {
+    grid-column: span 1;
+  }
+}
+
 /* Grid */
 .notes-grid {
   display: grid;
