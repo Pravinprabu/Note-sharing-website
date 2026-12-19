@@ -1,15 +1,25 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { UploadCloud, File, Info, CheckCircle2, AlertCircle, Lock } from 'lucide-react';
 import { API_BASE, clearAuthSession, getAuthToken } from '../utils/api';
+import {
+  ALL_YEARS,
+  SEMESTER_TO_YEAR,
+  YEAR_TO_SEMESTERS,
+  getRegulationOptions,
+  getRegEndYear
+} from '../utils/academics';
 import './Pages.css';
 
 const Upload = () => {
   const fileInputRef = useRef(null);
+  const regulationOptions = useMemo(() => getRegulationOptions(), []);
   const [file, setFile] = useState(null);
   const [title, setTitle] = useState('');
   const [year, setYear] = useState('');
+  const [semester, setSemester] = useState('');
   const [dept, setDept] = useState('');
+  const [regulation, setRegulation] = useState('');
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
@@ -19,6 +29,13 @@ const Upload = () => {
 
   const token = getAuthToken();
 
+  const availableSemesters = useMemo(() => {
+    if (year && YEAR_TO_SEMESTERS[year]) {
+      return YEAR_TO_SEMESTERS[year];
+    }
+    return Object.keys(SEMESTER_TO_YEAR);
+  }, [year]);
+
   const handleYearChange = (selectedYear) => {
     setYear(selectedYear);
     if (selectedYear === '1st Year') {
@@ -26,14 +43,36 @@ const Upload = () => {
     } else if (dept === 'Science and Humanities') {
       setDept('');
     }
+    if (semester && SEMESTER_TO_YEAR[semester] !== selectedYear) {
+      setSemester('');
+    }
+  };
+
+  const handleSemesterChange = (selectedSem) => {
+    setSemester(selectedSem);
+    const derivedYear = SEMESTER_TO_YEAR[selectedSem];
+    if (derivedYear) {
+      setYear(derivedYear);
+      if (derivedYear === '1st Year') {
+        setDept('Science and Humanities');
+      } else if (dept === 'Science and Humanities') {
+        setDept('');
+      }
+    }
   };
 
   const handleDeptChange = (selectedDept) => {
     setDept(selectedDept);
     if (selectedDept === 'Science and Humanities') {
       setYear('1st Year');
+      if (semester && !YEAR_TO_SEMESTERS['1st Year'].includes(semester)) {
+        setSemester('');
+      }
     } else if (year === '1st Year') {
       setYear('2nd Year');
+      if (semester && YEAR_TO_SEMESTERS['1st Year'].includes(semester)) {
+        setSemester('');
+      }
     }
   };
 
@@ -98,14 +137,20 @@ const Upload = () => {
       return;
     }
 
-    if (!year) {
-      setMessage('Please select the Year of Study.');
+    if (!year || !semester) {
+      setMessage('Please select both Year of Study and Semester.');
       setIsSuccess(false);
       return;
     }
 
     if (!dept) {
       setMessage('Please select the Department.');
+      setIsSuccess(false);
+      return;
+    }
+
+    if (!regulation) {
+      setMessage('Please select the Regulation year.');
       setIsSuccess(false);
       return;
     }
@@ -118,7 +163,9 @@ const Upload = () => {
     formData.append('file', file);
     formData.append('title', title);
     formData.append('year', year);
+    formData.append('semester', semester);
     formData.append('dept', dept);
+    formData.append('regulation', regulation);
     formData.append('subject', subject);
 
     const xhr = new XMLHttpRequest();
@@ -145,7 +192,9 @@ const Upload = () => {
         setFile(null);
         setTitle('');
         setYear('');
+        setSemester('');
         setDept('');
+        setRegulation('');
         setSubject('');
         if (fileInputRef.current) {
           fileInputRef.current.value = '';
@@ -202,11 +251,13 @@ const Upload = () => {
     );
   }
 
+  const endYear = getRegEndYear(regulation);
+
   return (
     <div className="container py-12 page-fade-in flex justify-center">
       <div className="upload-container glass-card">
         <h1 className="mb-2">Upload Lecture Notes</h1>
-        <p className="text-secondary mb-8">Share your study materials segregated by year and department.</p>
+        <p className="text-secondary mb-8">Share your study materials segregated by year, semester, department, and regulation.</p>
 
         {message && (
           <div style={{
@@ -274,7 +325,7 @@ const Upload = () => {
             />
           </div>
 
-          {/* Year & Department Grid */}
+          {/* Year & Semester Grid */}
           <div className="grid-2 gap-4 mb-4">
             <div className="input-group">
               <label htmlFor="year">Year of Study</label>
@@ -286,13 +337,33 @@ const Upload = () => {
                 onChange={e => handleYearChange(e.target.value)}
               >
                 <option value="" disabled>Select Year</option>
-                <option value="1st Year">1st Year (Common Foundation)</option>
-                <option value="2nd Year">2nd Year</option>
-                <option value="3rd Year">3rd Year</option>
-                <option value="4th Year">4th Year</option>
+                {ALL_YEARS.map(yr => (
+                  <option key={yr} value={yr}>
+                    {yr === '1st Year' ? '1st Year (Common Foundation)' : yr}
+                  </option>
+                ))}
               </select>
             </div>
 
+            <div className="input-group">
+              <label htmlFor="semester">Semester</label>
+              <select
+                id="semester"
+                className="input"
+                required
+                value={semester}
+                onChange={e => handleSemesterChange(e.target.value)}
+              >
+                <option value="" disabled>Select Semester</option>
+                {availableSemesters.map(sem => (
+                  <option key={sem} value={sem}>{sem}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Department & Regulation Grid */}
+          <div className="grid-2 gap-4 mb-4">
             <div className="input-group">
               <label htmlFor="dept">Department</label>
               <select
@@ -322,11 +393,29 @@ const Upload = () => {
                 )}
               </select>
             </div>
+
+            <div className="input-group">
+              <label htmlFor="regulation">Regulation</label>
+              <select
+                id="regulation"
+                className="input"
+                required
+                value={regulation}
+                onChange={e => setRegulation(e.target.value)}
+              >
+                <option value="" disabled>Select Regulation (e.g. 2024)</option>
+                {regulationOptions.map(reg => (
+                  <option key={reg} value={reg}>
+                    {reg} Regulation (Live till {Number(reg) + 5})
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
 
           {year === '1st Year' && (
             <p className="text-secondary text-sm mb-4" style={{ color: '#2563EB' }}>
-              All 1st-year courses across branches belong to Science and Humanities.
+              All 1st-year courses (Sem 1 &amp; Sem 2) across branches belong to Science and Humanities.
             </p>
           )}
 
@@ -347,7 +436,9 @@ const Upload = () => {
           <div className="info-box bg-surface mb-6 p-4 rounded flex gap-4 items-center" style={{ backgroundColor: '#EDF2F7', borderRadius: 'var(--radius-md)', padding: '1rem' }}>
             <Info size={24} color="#3182CE" style={{ flexShrink: 0 }} />
             <p className="text-sm text-secondary" style={{ margin: 0 }}>
-              Notes are public and downloadable by fellow college peers once uploaded.
+              {endYear
+                ? `${regulation} Regulation notes stay live through Dec ${endYear} (5 years) so two batches and arrear students can use them before automatic termination.`
+                : 'Notes stay live for 5 years from their regulation year so two batches and arrear students can access them before automatic termination.'}
             </p>
           </div>
 

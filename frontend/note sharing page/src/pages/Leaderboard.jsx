@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Award, Star, Download, TrendingUp, Eye } from 'lucide-react';
 import { apiFetch, API_BASE } from '../utils/api';
+import RegulationNotice from '../components/RegulationNotice';
 import './Pages.css';
 
 const Leaderboard = () => {
@@ -105,77 +106,95 @@ const Leaderboard = () => {
             </table>
           </div>
         ) : (
-          <div className="table-card glass-card" style={{ overflowX: 'auto' }}>
-            <table className="w-full text-left" style={{ borderCollapse: 'collapse', minWidth: '640px' }}>
-              <thead>
-                <tr style={{ borderBottom: '2px solid var(--border-color)', color: 'var(--text-secondary)' }}>
-                  <th className="py-4 px-6">Rank</th>
-                  <th className="py-4 px-6">Note Title</th>
-                  <th className="py-4 px-6">Author</th>
-                  <th className="py-4 px-6 text-center">Rating</th>
-                  <th className="py-4 px-6 text-center">Downloads</th>
-                  <th className="py-4 px-6 text-center">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {topNotes.length === 0 ? (
-                  <tr>
-                    <td colSpan="6" className="py-8 text-center text-secondary">No notes available yet.</td>
+          <>
+            <RegulationNotice />
+            <div className="table-card glass-card" style={{ overflowX: 'auto' }}>
+              <table className="w-full text-left" style={{ borderCollapse: 'collapse', minWidth: '680px' }}>
+                <thead>
+                  <tr style={{ borderBottom: '2px solid var(--border-color)', color: 'var(--text-secondary)' }}>
+                    <th className="py-4 px-6">Rank</th>
+                    <th className="py-4 px-6">Note Title</th>
+                    <th className="py-4 px-6">Sem / Reg</th>
+                    <th className="py-4 px-6">Author</th>
+                    <th className="py-4 px-6 text-center">Rating</th>
+                    <th className="py-4 px-6 text-center">Downloads</th>
+                    <th className="py-4 px-6 text-center">Actions</th>
                   </tr>
-                ) : topNotes.map((note, index) => (
-                  <tr key={note.id || index} style={{ borderBottom: '1px solid var(--border-color)' }}>
-                    <td className="py-4 px-6 font-bold" style={{ color: index < 3 ? '#B45309' : 'var(--text-primary)' }}>
-                      #{index + 1}
-                    </td>
-                    <td className="py-4 px-6">
-                      <div className="font-medium">{note.title}</div>
-                      <div className="text-secondary text-sm">{note.subject}</div>
-                    </td>
-                    <td className="py-4 px-6">{note.author}</td>
-                    <td className="py-4 px-6 text-center">
-                      <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.25rem' }}>
-                        <Star size={16} color="#F59E0B" fill="#F59E0B" /> {note.rating > 0 ? note.rating : '—'}
-                      </span>
-                    </td>
-                    <td className="py-4 px-6 text-center">
-                      <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.25rem' }}>
-                        <Download size={16} color="var(--text-secondary)" /> {note.downloads}
-                      </span>
-                    </td>
-                    <td className="py-4 px-6 text-center">
-                      {note.file_id ? (
-                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
-                          <a
-                            href={`${API_BASE}/api/files/${note.file_id}?action=download`}
-                            download
-                            onClick={() => handleNoteDownload(note.id)}
-                            className="btn btn-primary"
-                            style={{ padding: '0.35rem 0.65rem', minHeight: '36px', gap: '0.3rem', fontSize: '0.8rem' }}
-                            title="Download note"
-                          >
-                            <Download size={14} /> Download
-                          </a>
-                          <a
-                            href={`${API_BASE}/api/files/${note.file_id}?action=view`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="btn btn-outline"
-                            style={{ padding: '0.35rem', minWidth: '36px', minHeight: '36px' }}
-                            aria-label={`Preview ${note.title}`}
-                            title="Preview in new tab"
-                          >
-                            <Eye size={15} />
-                          </a>
+                </thead>
+                <tbody>
+                  {topNotes.length === 0 ? (
+                    <tr>
+                      <td colSpan="7" className="py-8 text-center text-secondary">No notes available yet.</td>
+                    </tr>
+                  ) : topNotes.map((note, index) => (
+                    <tr key={note.id || index} style={{ borderBottom: '1px solid var(--border-color)' }}>
+                      <td className="py-4 px-6 font-bold" style={{ color: index < 3 ? '#B45309' : 'var(--text-primary)' }}>
+                        #{index + 1}
+                      </td>
+                      <td className="py-4 px-6">
+                        <div className="font-medium">{note.title}</div>
+                        <div className="text-secondary text-sm">{note.subject}</div>
+                      </td>
+                      <td className="py-4 px-6">
+                        <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                          {note.semester && (
+                            <span className="badge" style={{ backgroundColor: '#ECFDF5', color: '#065F46', border: '1px solid #A7F3D0' }}>
+                              {note.semester}
+                            </span>
+                          )}
+                          {note.regulation && (
+                            <span className="badge" style={{ backgroundColor: '#FEF3C7', color: '#92400E', border: '1px solid #F59E0B', fontWeight: 700 }}>
+                              {note.regulation} Reg
+                            </span>
+                          )}
                         </div>
-                      ) : (
-                        '—'
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                      </td>
+                      <td className="py-4 px-6">{note.author}</td>
+                      <td className="py-4 px-6 text-center">
+                        <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.25rem' }}>
+                          <Star size={16} color="#F59E0B" fill="#F59E0B" /> {note.rating > 0 ? note.rating : '—'}
+                        </span>
+                      </td>
+                      <td className="py-4 px-6 text-center">
+                        <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.25rem' }}>
+                          <Download size={16} color="var(--text-secondary)" /> {note.downloads}
+                        </span>
+                      </td>
+                      <td className="py-4 px-6 text-center">
+                        {note.file_id ? (
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+                            <a
+                              href={`${API_BASE}/api/files/${note.file_id}?action=download`}
+                              download
+                              onClick={() => handleNoteDownload(note.id)}
+                              className="btn btn-primary"
+                              style={{ padding: '0.35rem 0.65rem', minHeight: '36px', gap: '0.3rem', fontSize: '0.8rem' }}
+                              title="Download note"
+                            >
+                              <Download size={14} /> Download
+                            </a>
+                            <a
+                              href={`${API_BASE}/api/files/${note.file_id}?action=view`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="btn btn-outline"
+                              style={{ padding: '0.35rem', minWidth: '36px', minHeight: '36px' }}
+                              aria-label={`Preview ${note.title}`}
+                              title="Preview in new tab"
+                            >
+                              <Eye size={15} />
+                            </a>
+                          </div>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
     </div>

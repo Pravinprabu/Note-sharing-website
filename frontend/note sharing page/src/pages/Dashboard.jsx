@@ -2,19 +2,26 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, Filter, BookOpen, Star, Download, Heart, Eye, UserPlus, UserCheck, Sparkles, GraduationCap, AlertCircle, X } from 'lucide-react';
 import { apiFetch, getAuthToken, getStoredUser, API_BASE } from '../utils/api';
+import {
+  SEMESTER_TO_YEAR,
+  YEAR_TO_SEMESTERS,
+  getRegulationOptions,
+  getSemestersForSelection
+} from '../utils/academics';
+import RegulationNotice from '../components/RegulationNotice';
 import './Dashboard.css';
 
 const DEPARTMENTS = [
-  'All', 
-  'Science and Humanities', 
-  'Information Technology', 
+  'All',
+  'Science and Humanities',
+  'Information Technology',
   'Computer Science and Business Systems',
-  'Computer Science and Design', 
-  'Electronics and Communication', 
-  'Electronics and Electrical', 
-  'Mechanical', 
-  'Civil', 
-  'ECE(ACT)', 
+  'Computer Science and Design',
+  'Electronics and Communication',
+  'Electronics and Electrical',
+  'Mechanical',
+  'Civil',
+  'ECE(ACT)',
   'ECE(VLSI)'
 ];
 
@@ -23,26 +30,20 @@ const Dashboard = () => {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDept, setSelectedDept] = useState('All');
-  const [selectedYear, setSelectedYear] = useState('All'); // 'All' | '1st Year' | '2nd Year' | '3rd Year' | '4th Year'
+  const [selectedYear, setSelectedYear] = useState('All');
+  const [selectedSem, setSelectedSem] = useState('All');
+  const [selectedReg, setSelectedReg] = useState('All');
   const [sortBy, setSortBy] = useState('recent'); // 'recent' | 'popular' | 'rated'
   const [feedMode, setFeedMode] = useState('all'); // 'all' | 'following'
-  
-  const [currentUser, setCurrentUser] = useState(getStoredUser());
+
+  const [currentUser, setCurrentUser] = useState(getStoredUser);
   const [followingIds, setFollowingIds] = useState(new Set());
   const [savedNoteIds, setSavedNoteIds] = useState(new Set());
   const [ratingModalNote, setRatingModalNote] = useState(null);
   const [ratingInput, setRatingInput] = useState(5);
   const [authNotice, setAuthNotice] = useState('');
 
-  // Handle department changes and synchronize year logic
-  const handleDepartmentSelect = (dept) => {
-    setSelectedDept(dept);
-    if (dept === 'Science and Humanities') {
-      setSelectedYear('1st Year');
-    } else if (selectedYear === '1st Year') {
-      setSelectedYear('All');
-    }
-  };
+  const regulationOptions = useMemo(() => getRegulationOptions(), []);
 
   // Available year options depending on selected department
   const availableYears = useMemo(() => {
@@ -52,9 +53,51 @@ const Dashboard = () => {
     if (selectedDept === 'All') {
       return ['All', '1st Year', '2nd Year', '3rd Year', '4th Year'];
     }
-    // Specific Engineering Department
     return ['All', '2nd Year', '3rd Year', '4th Year'];
   }, [selectedDept]);
+
+  // Available semester options depending on selected department & year
+  const availableSemesters = useMemo(() => {
+    return getSemestersForSelection(selectedDept, selectedYear);
+  }, [selectedDept, selectedYear]);
+
+  // Handle department changes and synchronize year & semester logic
+  const handleDepartmentSelect = (dept) => {
+    setSelectedDept(dept);
+    if (dept === 'Science and Humanities') {
+      setSelectedYear('1st Year');
+      if (selectedSem !== 'All' && !YEAR_TO_SEMESTERS['1st Year'].includes(selectedSem)) {
+        setSelectedSem('All');
+      }
+    } else if (dept !== 'All' && selectedYear === '1st Year') {
+      setSelectedYear('All');
+      if (selectedSem !== 'All' && YEAR_TO_SEMESTERS['1st Year'].includes(selectedSem)) {
+        setSelectedSem('All');
+      }
+    }
+  };
+
+  const handleYearSelect = (yearVal) => {
+    setSelectedYear(yearVal);
+    if (yearVal !== 'All' && selectedSem !== 'All' && SEMESTER_TO_YEAR[selectedSem] !== yearVal) {
+      setSelectedSem('All');
+    }
+  };
+
+  const handleSemesterSelect = (semVal) => {
+    setSelectedSem(semVal);
+    if (semVal !== 'All') {
+      const targetYear = SEMESTER_TO_YEAR[semVal];
+      if (targetYear) {
+        setSelectedYear(targetYear);
+        if (targetYear === '1st Year' && selectedDept !== 'All' && selectedDept !== 'Science and Humanities') {
+          setSelectedDept('Science and Humanities');
+        } else if (targetYear !== '1st Year' && selectedDept === 'Science and Humanities') {
+          setSelectedDept('All');
+        }
+      }
+    }
+  };
 
   // Refresh current user info & initial data
   useEffect(() => {
@@ -76,7 +119,7 @@ const Dashboard = () => {
     fetchUserData();
   }, []);
 
-  // Fetch notes when department, year, sort, or feed mode changes
+  // Fetch notes when department, year, semester, regulation, sort, or feed mode changes
   useEffect(() => {
     const fetchNotes = async () => {
       setLoading(true);
@@ -88,6 +131,8 @@ const Dashboard = () => {
           const params = new URLSearchParams();
           if (selectedDept && selectedDept !== 'All') params.append('dept', selectedDept);
           if (selectedYear && selectedYear !== 'All') params.append('year', selectedYear);
+          if (selectedSem && selectedSem !== 'All') params.append('sem', selectedSem);
+          if (selectedReg && selectedReg !== 'All') params.append('reg', selectedReg);
           if (sortBy) params.append('sort', sortBy);
           if (params.toString()) {
             endpoint += `?${params.toString()}`;
@@ -107,18 +152,20 @@ const Dashboard = () => {
     };
 
     fetchNotes();
-  }, [selectedDept, selectedYear, sortBy, feedMode]);
+  }, [selectedDept, selectedYear, selectedSem, selectedReg, sortBy, feedMode]);
 
-  // Client-side search filtering across title, subject, uploader, department, year
+  // Client-side search filtering across title, subject, uploader, department, year, semester, regulation
   const filteredNotes = useMemo(() => {
     if (!searchQuery.trim()) return notes;
     const q = searchQuery.toLowerCase();
-    return notes.filter(note => 
+    return notes.filter(note =>
       (note.title && note.title.toLowerCase().includes(q)) ||
       (note.subject && note.subject.toLowerCase().includes(q)) ||
       (note.uploader_name && note.uploader_name.toLowerCase().includes(q)) ||
       (note.department && note.department.toLowerCase().includes(q)) ||
-      (note.year && note.year.toLowerCase().includes(q))
+      (note.year && note.year.toLowerCase().includes(q)) ||
+      (note.semester && note.semester.toLowerCase().includes(q)) ||
+      (note.regulation && note.regulation.toLowerCase().includes(q))
     );
   }, [notes, searchQuery]);
 
@@ -208,7 +255,7 @@ const Dashboard = () => {
     }
   };
 
-  // Optimistic download counter update on view/download
+  // Optimistic download counter update on download
   const handleDownloadClick = (noteId) => {
     setNotes(prev => prev.map(n => {
       if (n._id === noteId) {
@@ -224,23 +271,23 @@ const Dashboard = () => {
       <div className="dashboard-header">
         <div>
           <h1 className="mb-2">Explore Subject Notes</h1>
-          <p className="text-secondary">Discover high-quality study materials segregated by department and year of study.</p>
+          <p className="text-secondary">Discover high-quality study materials organized by department, year, semester, and regulation.</p>
         </div>
-        
+
         <div className="search-bar-container">
           <div className="search-input-wrapper">
             <Search className="search-icon" size={20} />
-            <input 
-              type="text" 
-              className="input search-input" 
-              placeholder="Search by subject code, title, topic, or year..." 
+            <input
+              type="text"
+              className="input search-input"
+              placeholder="Search subject, title, sem, or reg..."
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
             />
           </div>
           {searchQuery && (
-            <button 
-              className="btn btn-outline" 
+            <button
+              className="btn btn-outline"
               onClick={() => setSearchQuery('')}
               style={{ height: '100%' }}
             >
@@ -250,7 +297,10 @@ const Dashboard = () => {
         </div>
       </div>
 
-      {/* Inline Notice Banner */}
+      {/* Permanent Regulation Warning */}
+      <RegulationNotice />
+
+      {/* Inline Auth Notice Banner */}
       {authNotice && (
         <div
           role="alert"
@@ -293,14 +343,14 @@ const Dashboard = () => {
 
       {/* Feed Toggle (All vs Following) */}
       <div style={{ display: 'flex', gap: '1rem', marginBottom: '1.5rem', flexWrap: 'wrap' }}>
-        <button 
+        <button
           className={`btn ${feedMode === 'all' ? 'btn-primary' : 'btn-outline'}`}
           onClick={() => setFeedMode('all')}
           style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
         >
           <BookOpen size={16} /> All Notes
         </button>
-        <button 
+        <button
           className={`btn ${feedMode === 'following' ? 'btn-primary' : 'btn-outline'}`}
           onClick={() => {
             if (!getAuthToken()) {
@@ -328,20 +378,20 @@ const Dashboard = () => {
                   const isActive = selectedDept === dept;
                   return (
                     <li key={index}>
-                      <button 
+                      <button
                         className={`filter-btn ${isActive ? 'active' : ''}`}
                         onClick={() => handleDepartmentSelect(dept)}
                       >
                         {dept === 'Science and Humanities' ? (
                           <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: '0.4rem' }}>
                             <span>Science and Humanities</span>
-                            <span 
-                              style={{ 
-                                fontSize: '0.72rem', 
-                                padding: '0.15rem 0.45rem', 
-                                borderRadius: '9999px', 
-                                backgroundColor: isActive ? 'rgba(255, 255, 255, 0.9)' : '#EEF2FF', 
-                                color: '#4338CA', 
+                            <span
+                              style={{
+                                fontSize: '0.72rem',
+                                padding: '0.15rem 0.45rem',
+                                borderRadius: '9999px',
+                                backgroundColor: isActive ? 'rgba(255, 255, 255, 0.9)' : '#EEF2FF',
+                                color: '#4338CA',
                                 fontWeight: 600,
                                 whiteSpace: 'nowrap',
                                 border: '1px solid #C7D2FE',
@@ -361,13 +411,13 @@ const Dashboard = () => {
               </ul>
             </div>
           )}
-          
+
           <div className="filter-section mt-8">
             <label htmlFor="sort-notes" className="filter-title">Sort By</label>
-            <select 
+            <select
               id="sort-notes"
-              className="input mb-4" 
-              value={sortBy} 
+              className="input mb-4"
+              value={sortBy}
               onChange={e => setSortBy(e.target.value)}
             >
               <option value="recent">Recently Added</option>
@@ -379,40 +429,67 @@ const Dashboard = () => {
 
         {/* Main Grid */}
         <section className="notes-grid-container" aria-label="Study Notes">
-          {/* Year of Study Filter Bar */}
+          {/* Year, Semester & Regulation Dropdown Bar */}
           {feedMode === 'all' && (
-            <div className="glass-card mb-6" style={{ padding: '1rem 1.25rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <div className="glass-card mb-6 filter-dropdown-bar">
+              <div className="filter-dropdown-row">
+                <div className="filter-dropdown-heading">
                   <GraduationCap size={20} color="var(--primary)" />
-                  <span style={{ fontWeight: 600, fontSize: '0.95rem' }}>
-                    {selectedDept === 'Science and Humanities' 
-                      ? '1st Year Foundation Notes' 
-                      : selectedDept === 'All' 
-                        ? 'Filter by Year of Study:' 
-                        : `${selectedDept} • Year:`}
+                  <span>
+                    {selectedDept === 'Science and Humanities'
+                      ? '1st Year Foundation'
+                      : selectedDept === 'All'
+                        ? 'Filter Academic Term'
+                        : selectedDept}
                   </span>
                 </div>
 
-                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                  {availableYears.map(yearOpt => {
-                    const isActive = selectedYear === yearOpt;
-                    return (
-                      <button
-                        key={yearOpt}
-                        onClick={() => setSelectedYear(yearOpt)}
-                        className={`btn ${isActive ? 'btn-primary' : 'btn-outline'}`}
-                        style={{
-                          padding: '0.35rem 0.85rem',
-                          fontSize: '0.825rem',
-                          borderRadius: '9999px',
-                          border: isActive ? 'none' : '1px solid var(--border-color)'
-                        }}
-                      >
-                        {yearOpt === 'All' ? 'All Years' : yearOpt}
-                      </button>
-                    );
-                  })}
+                <div className="filter-dropdown-controls">
+                  <div className="filter-dropdown-group">
+                    <label htmlFor="filter-year">Year of Study</label>
+                    <select
+                      id="filter-year"
+                      className="input"
+                      value={selectedYear}
+                      onChange={e => handleYearSelect(e.target.value)}
+                    >
+                      {availableYears.map(yr => (
+                        <option key={yr} value={yr}>
+                          {yr === 'All' ? 'All Years' : yr}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="filter-dropdown-group">
+                    <label htmlFor="filter-semester">Semester</label>
+                    <select
+                      id="filter-semester"
+                      className="input"
+                      value={selectedSem}
+                      onChange={e => handleSemesterSelect(e.target.value)}
+                    >
+                      <option value="All">All Semesters</option>
+                      {availableSemesters.map(sem => (
+                        <option key={sem} value={sem}>{sem}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="filter-dropdown-group">
+                    <label htmlFor="filter-regulation">Regulation</label>
+                    <select
+                      id="filter-regulation"
+                      className="input"
+                      value={selectedReg}
+                      onChange={e => setSelectedReg(e.target.value)}
+                    >
+                      <option value="All">All Regulations</option>
+                      {regulationOptions.map(reg => (
+                        <option key={reg} value={reg}>{reg} Reg</option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
               </div>
             </div>
@@ -427,9 +504,9 @@ const Dashboard = () => {
               <BookOpen size={48} className="text-secondary mx-auto mb-4" />
               <h3 className="mb-2">No notes found</h3>
               <p className="text-secondary mb-4">
-                {feedMode === 'following' 
-                  ? "You haven't followed any peers with notes yet. Explore all notes and follow contributors!" 
-                  : `No notes available for ${selectedDept !== 'All' ? selectedDept : ''} ${selectedYear !== 'All' ? `(${selectedYear})` : ''}.`}
+                {feedMode === 'following'
+                  ? "You haven't followed any peers with notes yet. Explore all notes and follow contributors!"
+                  : `No notes available for ${selectedDept !== 'All' ? selectedDept : 'all departments'} ${selectedYear !== 'All' ? `• ${selectedYear}` : ''} ${selectedSem !== 'All' ? `• ${selectedSem}` : ''} ${selectedReg !== 'All' ? `• ${selectedReg} Reg` : ''}.`}
               </p>
               <Link to="/upload" className="btn btn-primary">Share First Note for this Subject</Link>
             </div>
@@ -446,15 +523,41 @@ const Dashboard = () => {
                       <div className="note-icon-wrapper">
                         <BookOpen size={24} color="var(--primary)" />
                       </div>
-                      <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', justifyContent: 'flex-end', maxWidth: '75%', minWidth: 0 }}>
-                        {note.year && (
-                          <span 
-                            className="badge" 
-                            style={{ 
-                              backgroundColor: '#EEF2FF', 
-                              color: '#4338CA', 
+                      <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', justifyContent: 'flex-end', maxWidth: '78%', minWidth: 0 }}>
+                        {note.regulation && (
+                          <span
+                            className="badge"
+                            style={{
+                              backgroundColor: '#FEF3C7',
+                              color: '#92400E',
+                              fontWeight: 700,
+                              border: '1px solid #F59E0B'
+                            }}
+                          >
+                            {note.regulation} Reg
+                          </span>
+                        )}
+                        {note.semester && (
+                          <span
+                            className="badge"
+                            style={{
+                              backgroundColor: '#ECFDF5',
+                              color: '#065F46',
                               fontWeight: 600,
-                              border: '1px solid #C7D2FE' 
+                              border: '1px solid #A7F3D0'
+                            }}
+                          >
+                            {note.semester}
+                          </span>
+                        )}
+                        {note.year && (
+                          <span
+                            className="badge"
+                            style={{
+                              backgroundColor: '#EEF2FF',
+                              color: '#4338CA',
+                              fontWeight: 600,
+                              border: '1px solid #C7D2FE'
                             }}
                           >
                             {note.year}
@@ -463,9 +566,9 @@ const Dashboard = () => {
                         <span className="note-badge">{note.department || 'General'}</span>
                       </div>
                     </div>
-                    
+
                     <h3 className="note-title">{note.title || note.filename}</h3>
-                    
+
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem', flexWrap: 'wrap', gap: '0.5rem' }}>
                       <p className="note-author" style={{ margin: 0, wordBreak: 'break-word' }}>By {note.uploader_name || 'Anonymous'}</p>
                       {!isAuthor && note.uploader_id && (
@@ -476,7 +579,7 @@ const Dashboard = () => {
                             fontSize: '0.75rem',
                             padding: '0.2rem 0.5rem',
                             height: 'auto',
-                            color: isFollowingAuthor ? 'var(--primary)' : 'var(--text-secondary)'
+                            color: isFollowingAuthor ? '#B45309' : 'var(--text-secondary)'
                           }}
                           title={isFollowingAuthor ? 'Unfollow student' : 'Follow student'}
                         >
@@ -486,17 +589,20 @@ const Dashboard = () => {
                     </div>
 
                     {note.subject && (
-                      <p className="text-secondary text-sm" style={{ marginBottom: '0.75rem' }}>
+                      <p className="text-secondary text-sm" style={{ marginBottom: '0.5rem' }}>
                         Subject: <strong style={{ color: 'var(--text-primary)' }}>{note.subject}</strong>
                       </p>
                     )}
-                    
-                    <div style={{ fontSize: '0.8rem', color: 'gray', marginBottom: '10px' }}>
-                      {new Date(note.upload_date).toLocaleDateString()}
+
+                    <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: '10px', display: 'flex', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+                      <span>Uploaded {new Date(note.upload_date).toLocaleDateString()}</span>
+                      {note.expires_at && (
+                        <span>Valid till {new Date(note.expires_at).getFullYear()}</span>
+                      )}
                     </div>
-                    
+
                     <div className="note-stats">
-                      <button 
+                      <button
                         onClick={() => {
                           if (!getAuthToken()) {
                             setAuthNotice('Please log in to rate notes.');
@@ -509,47 +615,49 @@ const Dashboard = () => {
                         className="stat"
                         title="Click to rate this note"
                       >
-                        <Star size={16} className="star-icon" fill={note.average_rating > 0 ? "#F59E0B" : "none"} /> 
+                        <Star size={16} className="star-icon" fill={note.average_rating > 0 ? '#F59E0B' : 'none'} />
                         {note.average_rating > 0 ? note.average_rating : 'Rate'} {note.rating_count ? `(${note.rating_count})` : ''}
                       </button>
-                      
+
                       <span className="stat">
                         <Download size={16} /> {note.downloads || 0}
                       </span>
                     </div>
-                    
+
                     <div className="note-card-footer">
-                      <a 
-                        href={`${API_BASE}/api/files/${note.file_id}?action=download`} 
+                      <a
+                        href={`${API_BASE}/api/files/${note.file_id}?action=download`}
                         download
                         onClick={() => handleDownloadClick(note._id)}
-                        className="btn btn-primary" 
+                        className="btn btn-primary"
                         style={{ flex: 1, justifyContent: 'center', display: 'flex', alignItems: 'center', gap: '0.4rem', textDecoration: 'none' }}
                         title="Download notes to your device"
                       >
                         <Download size={16} /> Download
                       </a>
-                      <a 
-                        href={`${API_BASE}/api/files/${note.file_id}?action=view`} 
-                        target="_blank" 
-                        rel="noreferrer" 
-                        className="icon-btn" 
+                      <a
+                        href={`${API_BASE}/api/files/${note.file_id}?action=view`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="icon-btn"
+                        aria-label={`Preview ${note.title || 'note'} in new tab`}
                         title="Preview in new tab (without downloading)"
                         style={{ textDecoration: 'none' }}
                       >
                         <Eye size={18} />
                       </a>
-                      <button 
-                        className="icon-btn" 
+                      <button
+                        className="icon-btn"
                         onClick={() => handleToggleFavorite(note._id)}
-                        title={isFavorite ? "Remove from favorites" : "Save to favorites"}
+                        aria-label={isFavorite ? 'Remove from favorites' : 'Save to favorites'}
+                        title={isFavorite ? 'Remove from favorites' : 'Save to favorites'}
                         style={{
                           backgroundColor: isFavorite ? '#FEE2E2' : 'transparent',
                           borderColor: isFavorite ? '#F87171' : 'var(--border-color)',
                           color: isFavorite ? '#EF4444' : 'var(--text-secondary)'
                         }}
                       >
-                        <Heart size={20} fill={isFavorite ? "#EF4444" : "none"} />
+                        <Heart size={20} fill={isFavorite ? '#EF4444' : 'none'} />
                       </button>
                     </div>
                   </div>
@@ -575,7 +683,7 @@ const Dashboard = () => {
           zIndex: 100
         }}>
           <div className="glass-card" style={{ maxWidth: '400px', width: '90%', padding: '2rem', backgroundColor: '#fff', borderRadius: 'var(--radius-lg)' }}>
-            <h3 className="mb-2">Rate "{ratingModalNote.title}"</h3>
+            <h3 className="mb-2">Rate &ldquo;{ratingModalNote.title}&rdquo;</h3>
             <p className="text-secondary mb-4 text-sm">How helpful were these notes for your studies?</p>
             <form onSubmit={handleRatingSubmit}>
               <div style={{ display: 'flex', justifyContent: 'center', gap: '0.75rem', marginBottom: '1.5rem' }}>
@@ -584,28 +692,29 @@ const Dashboard = () => {
                     type="button"
                     key={star}
                     onClick={() => setRatingInput(star)}
-                    style={{ background: 'none', border: 'none', cursor: 'pointer' }}
+                    aria-label={`Rate ${star} stars`}
+                    style={{ background: 'none', border: 'none', cursor: 'pointer', minWidth: '36px', minHeight: '36px' }}
                   >
-                    <Star 
-                      size={32} 
-                      fill={star <= ratingInput ? '#F59E0B' : 'none'} 
-                      color={star <= ratingInput ? '#F59E0B' : '#CBD5E1'} 
+                    <Star
+                      size={32}
+                      fill={star <= ratingInput ? '#F59E0B' : 'none'}
+                      color={star <= ratingInput ? '#F59E0B' : '#CBD5E1'}
                     />
                   </button>
                 ))}
               </div>
               <div style={{ display: 'flex', gap: '1rem' }}>
-                <button 
-                  type="button" 
-                  className="btn btn-outline" 
-                  style={{ flex: 1 }} 
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  style={{ flex: 1 }}
                   onClick={() => setRatingModalNote(null)}
                 >
                   Cancel
                 </button>
-                <button 
-                  type="submit" 
-                  className="btn btn-primary" 
+                <button
+                  type="submit"
+                  className="btn btn-primary"
                   style={{ flex: 1 }}
                 >
                   Submit
